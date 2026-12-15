@@ -1,0 +1,37 @@
+# Local credentials and editor settings
+.env
+.env.*
+!.env.example
+.netrc
+.npmrc
+credentials*
+secrets/
+*.pem
+*.key
+.vscode/
+.idea/
+
+# Python environments, caches, and coverage
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Downloaded files, tool archives, and build outputs
+.tools/
+downloads/
+logs/
+benchmarks/results/
+*.part
+*.log
+*.jar
+*.class
+*.tar.gz
+target/
+build/
+dist/
