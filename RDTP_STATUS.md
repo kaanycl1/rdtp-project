@@ -19,6 +19,17 @@
 - Open issues: tune the defaults against the real server and `tc` on Linux once the transport exists. Check that the client keeps up at 5 MB/s and that `SO_RCVBUF` is large enough. Unshaped local runs may drop bursts at the 512-chunk window cap.
 - Next steps: A implements `protocol.py`, `transport.py`, `metadata.py`, `reassembly.py`, and the CLI loop in INTERFACES.md. B then runs M2 integration and real `tc` benchmarks.
 
+## M2 client (`feature/client`)
+
+**Two-path downloads work end to end on local servers** at `23974a31ad76dd88945c8352a239f44ada1b3c59`. MD5 is verified. Retry behavior under real `tc` shaping is not tested yet.
+
+- Changed files: `rdtp/protocol.py`, `rdtp/transport.py`, `rdtp/metadata.py`, `rdtp/reassembly.py`, `rdtp/client.py`, `rdtp/cli.py`, `rdtp/__main__.py`, `rdtp/scheduler.py`, the new `tests/test_protocol.py`, `tests/test_reassembly.py`, `tests/test_client.py`, `tests/test_java_server.py`, and `tests/fake_server.py`, plus `INTERFACES.md` and `README.md`.
+- These modules were planned for A. B implemented them by agreement, so the contracts in [INTERFACES.md](INTERFACES.md) now describe working code.
+- Tests run: `python3 -m unittest` passed 69 tests on macOS with Python 3.9.6, 3.12.11, and 3.13.5. They include downloads of test1, test2, and test3.6M from two real Java servers (Java 26 and JDK 17) with matching MD5. A Python fake server injected 10% loss, silent paths, closed ports, server errors, and stalls.
+- Manual runs of `python3 -m rdtp` on unshaped loopback downloaded all four fixtures with matching MD5. test3 (26 MB) took 0.62 s over two paths and 0.53 s over one, because Python CPU time, not the network, limits unshaped loopback.
+- Scheduler fix: rate samples now skip idle gaps. Before the fix, windows never grew past 8 chunks on real loopback, and the simulation could not show it.
+- Open issues: run under `tc` on Linux, using `upstream/FileListServer/tc/tc_policy.sh` or the M0 namespace harness. Confirm M2 retry scenarios and the M3 one-path versus two-path benchmark with `python3 -m rdtp ... --json`.
+
 ## Handoff
 
 Run `git rev-parse HEAD` to identify the foundation checkout and record that hash with subsequent handoffs. Follow [PROJECT_PLAN.md](PROJECT_PLAN.md) for ownership and review [INTERFACES.md](INTERFACES.md) before M1. The smoke harness covers local WSL networking. Cross-host UDP remains untested.
