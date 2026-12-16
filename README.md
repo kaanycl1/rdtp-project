@@ -50,6 +50,17 @@ java -Djava.net.preferIPv4Stack=true -cp 'target/FileListServer-1.0.0.jar:target
 
 The server binds `0.0.0.0` and reads `conf/` and `files/` relative to its working directory. Run `python3 m0_smoke.py` from the checkout root in the same network namespace as both servers.
 
+## Python client
+
+The `rdtp` package holds the client. It needs only the Python 3.9+ standard library. From the checkout root:
+
+```bash
+python3 -m unittest
+python3 -m benchmarks.simulate
+```
+
+`python3 -m unittest` runs the scheduler unit tests, which use a fake clock and scripted chunk events, and end-to-end runs on a simulated test bed (`rdtp/netsim.py`) that follows the course `tc` policies. `benchmarks/simulate.py` compares one path with two paths in that simulation. `tc` reads `Kbps` as kilobytes per second, so `rate 100Kbps` in a policy file is 100 kB/s.
+
 ## Team workflow
 
 Start from [PROJECT_PLAN.md](PROJECT_PLAN.md), [RDTP_STATUS.md](RDTP_STATUS.md), and [INTERFACES.md](INTERFACES.md). Follow [AGENTS.md](AGENTS.md) for reviews and handoffs.
