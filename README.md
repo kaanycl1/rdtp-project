@@ -52,14 +52,28 @@ The server binds `0.0.0.0` and reads `conf/` and `files/` relative to its workin
 
 ## Python client
 
-The `rdtp` package holds the client. It needs only the Python 3.9+ standard library. From the checkout root:
+The `rdtp` package holds the client. It needs only the Python 3.9+ standard library. With both servers running, from the checkout root:
+
+```bash
+python3 -m rdtp --list
+python3 -m rdtp test2 --expect-file upstream/FileListServer/files/test2
+```
+
+The client uses `127.0.0.1:5000` and `127.0.0.1:5001` by default. Pass `--path NAME=HOST:PORT` once per path to change them. The file goes to `downloads/FILENAME` unless `-o` names another path. `--json` prints one machine-readable result. The exit code is 0 on success, 1 on an MD5 mismatch, and 2 on an error.
+
+Run the tests and the simulated benchmark:
 
 ```bash
 python3 -m unittest
 python3 -m benchmarks.simulate
 ```
 
-`python3 -m unittest` runs the scheduler unit tests, which use a fake clock and scripted chunk events, and end-to-end runs on a simulated test bed (`rdtp/netsim.py`) that follows the course `tc` policies. `benchmarks/simulate.py` compares one path with two paths in that simulation. `tc` reads `Kbps` as kilobytes per second, so `rate 100Kbps` in a policy file is 100 kB/s.
+`python3 -m unittest` covers the following:
+
+- Protocol, reassembly, and scheduler unit tests. The scheduler tests use a fake clock.
+- Client tests over real UDP sockets against a Python fake server that injects loss and faults.
+- End-to-end runs on a simulated test bed (`rdtp/netsim.py`) that follows the course `tc` policies.
+- Downloads from two real Java servers, when the server is built and Java is installed. Set `RDTP_SKIP_JAVA=1` to skip them. `benchmarks/simulate.py` compares one path with two paths in that simulation. `tc` reads `Kbps` as kilobytes per second, so `rate 100Kbps` in a policy file is 100 kB/s.
 
 ## Team workflow
 

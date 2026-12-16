@@ -217,6 +217,19 @@ class RateTest(unittest.TestCase):
         self.assertEqual(metrics.throughput, 46080.0)
         self.assertEqual(metrics.window_bytes, 2 * 46080 // 4)
 
+    def test_idle_gaps_do_not_count_against_the_rate(self):
+        h = small(paths=("A",), chunks=100, queue_target=0.25)
+        h.plan(0.0)
+        for index in range(4):  # both requests finish, then the path sits idle
+            h.deliver("A", index * CHUNK + 1, (index + 1) * CHUNK, index / 64)
+        self.assertIsNone(h.metrics("A").throughput)
+        self.assertEqual(h.plan(1.0), [("A", 2881, 4320), ("A", 4321, 5760)])
+        for index in range(4):  # the first chunk after the gap only ends the gap
+            start = 2880 + index * CHUNK + 1
+            h.deliver("A", start, start + CHUNK - 1, 1.125 + index / 64)
+        h.deliver("A", 50 * CHUNK + 1, 51 * CHUNK, 1.125 + 4 / 64)
+        self.assertEqual(h.metrics("A").throughput, 7 * CHUNK / (7 / 64))
+
     def test_faster_path_gets_larger_requests(self):
         h = small(paths=("A", "B"), chunks=200, queue_target=0.25)
         h.plan(0.0)

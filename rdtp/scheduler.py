@@ -136,6 +136,8 @@ class _PathState:
     rate: Optional[float] = None
     sample_start: Optional[float] = None
     sample_bytes: int = 0
+    resumed: bool = False
+    """The path was idle and has new work, so the next chunk ends an idle gap."""
     last_rx: Optional[float] = None
     refreshed_rto: float = 0.0
     refreshed_rate: Optional[float] = None
@@ -258,12 +260,12 @@ class Scheduler:
         if not 0 <= newly_covered <= span.length:
             raise ValueError("newly_covered must be between 0 and the chunk length")
 
+        changed = self._sample_rate(path, span.length, now)
         path.received_bytes += span.length
         path.unique_bytes += newly_covered
         path.last_rx = now
         force = path.backoff != 1.0
         path.backoff = 1.0
-        changed = self._sample_rate(path, span.length, now)
 
         request = self._find(path, span)
         if newly_covered:
@@ -401,10 +403,19 @@ class Scheduler:
             path.min_rtt_at = now
 
     def _sample_rate(self, path: _PathState, size: int, now: float) -> bool:
-        """Accumulate delivered bytes. Return whether the rate estimate changed."""
+        """Accumulate delivered bytes. Return whether the rate estimate changed.
+
+        Time while the path had no outstanding request does not count, so a path
+        the scheduler left idle is not mistaken for a slow one.
+        """
         if path.sample_start is None:
             path.sample_start = now
             path.sample_bytes = 0
+            path.resumed = False
+            return False
+        if path.resumed:
+            path.resumed = False
+            path.sample_start += max(0.0, now - (path.last_rx or path.sample_start))
             return False
         path.sample_bytes += size
         elapsed = now - path.sample_start
@@ -514,7 +525,7 @@ class Scheduler:
                            is_retry=path.requested.overlaps(span), overlaps_earlier=retried > 0)
         path.requested.add(span)
         if not path.requests:
-            path.sample_start = None
+            path.resumed = True
         path.requests.append(request)
         path.assigned.add(span)
         for index in self._chunk_indexes(span):
@@ -537,8 +548,6 @@ class Scheduler:
                 del path.by_chunk[index]
         path.in_flight -= request.unreceived
         self._maybe_covered.discard(request)
-        if not path.requests:
-            path.sample_start = None
         if missing is None or request.unreceived == 0:
             return
         free = RangeSet(missing.intersection(request.span))
