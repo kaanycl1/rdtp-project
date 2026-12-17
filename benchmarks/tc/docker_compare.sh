@@ -8,5 +8,5 @@ mkdir -p benchmarks/results/tc
 docker build -q -t rdtp-tc benchmarks/tc > /dev/null
 docker run --rm --cap-add NET_ADMIN \
     -v "$PWD":/work:ro -v "$PWD/benchmarks/results/tc":/results \
-    -e RESULTS=/results -e PYTHONDONTWRITEBYTECODE=1 \
+    -e RESULTS=/results -e REPEATS="${REPEATS:-1}" -e PYTHONDONTWRITEBYTECODE=1 \
     rdtp-tc benchmarks/tc/compare.sh "$@"
