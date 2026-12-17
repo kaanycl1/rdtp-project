@@ -88,6 +88,22 @@ Each OFFSET is the number of seconds into the 180 s policy cycle. The script rea
 benchmarks/tc/docker_compare.sh test3.6M
 ```
 
+### Course Docker setup
+
+`upstream/FileListServer/docker_start.sh` no longer builds, because Docker Hub removed `openjdk:8-jre-alpine`. `benchmarks/course_docker/Dockerfile` is the same image with two changes: `eclipse-temurin:8-jre-alpine` as the runtime base, and the clone pinned to the submodule commit.
+
+That image has no `conf/` directory, so the server sends 1000-byte chunks instead of 720. The client measures the chunk size per path and handles either.
+
+`benchmarks/course_docker/compare.sh FILE [OFFSET...]` runs the same one-path versus two-path comparison as `benchmarks/tc/compare.sh`, with three differences:
+
+- The client runs on the host.
+- The servers and the unchanged `tc_policy.sh` run in a fresh container for each run.
+- `tc_policy.sh` shapes the container's `eth0`.
+
+The script needs Docker and free UDP ports 5000 and 5001. Results go to `benchmarks/results/course_docker/`.
+
+Start the client only after both servers are listening inside the container. With Docker Desktop on macOS, a datagram that reaches a published UDP port before the server binds it breaks forwarding on that port. It stays broken until the container is recreated: idling and restarting the server do not help. The script waits for `netstat` inside the container before it sends anything.
+
 ## Team workflow
 
 Start from [PROJECT_PLAN.md](PROJECT_PLAN.md), [RDTP_STATUS.md](RDTP_STATUS.md), and [INTERFACES.md](INTERFACES.md). Follow [AGENTS.md](AGENTS.md) for reviews and handoffs.

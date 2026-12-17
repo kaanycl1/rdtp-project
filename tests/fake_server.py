@@ -16,8 +16,9 @@ class FakeServer:
     list and size), or ``"data_error"`` (answers data requests with error 102).
     """
 
-    def __init__(self, files, ids=None, loss=0.0, seed=0, mode="normal"):
+    def __init__(self, files, ids=None, loss=0.0, seed=0, mode="normal", chunk=CHUNK):
         self.files = dict(files)
+        self.chunk = chunk
         self.ids = ids or {name: index + 1 for index, name in enumerate(sorted(self.files))}
         self.loss = loss
         self.mode = mode
@@ -75,10 +76,11 @@ class FakeServer:
             return [HEADER.pack(102, 0, 0, 0)]
         replies = []
         end = min(end, len(content))
-        for first in range(start, end + 1, CHUNK):
-            last = min(first + CHUNK - 1, end)
+        for first in range(start, end + 1, self.chunk):
+            last = min(first + self.chunk - 1, end)
             piece = content[first - 1:last]
-            replies.append(HEADER.pack(3, file_id, first, last) + piece + b"\xee" * (CHUNK - len(piece)))
+            replies.append(HEADER.pack(3, file_id, first, last) + piece
+                           + b"\xee" * (self.chunk - len(piece)))
         return replies
 
 
