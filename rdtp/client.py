@@ -1,6 +1,7 @@
 """Transfer loop: composes transport, protocol, scheduler, and reassembly."""
 from __future__ import annotations
 
+import dataclasses
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +62,7 @@ def download(transport: UdpTransport, metadata: FileMetadata, destination: Union
     reassembly = Reassembly(destination, size)
     start = clock()
     datagrams = ignored = 0
+    config = dataclasses.replace(config or SchedulerConfig(), chunk_size=metadata.chunk_size)
     scheduler = Scheduler(list(file_ids), size, config) if size else None
     try:
         missing = reassembly.missing_ranges()

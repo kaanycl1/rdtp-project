@@ -14,7 +14,12 @@ from .types import ByteRange
 HEADER = struct.Struct("!BBII")
 MAX_OFFSET = 0xFFFFFFFF
 MAX_DATA_SIZE = 720
-"""Payload buffer size configured in upstream/FileListServer/conf/server.properties."""
+"""Payload buffer size set by upstream/FileListServer/conf/server.properties.
+
+A server started without that file uses its built-in default of 1000 bytes, as
+the course Docker image does. Every data datagram carries the full buffer, so
+``len(datagram) - HEADER.size`` is the server's chunk size.
+"""
 
 LIST = 1
 SIZE = 2
@@ -92,7 +97,7 @@ def decode_response(datagram: bytes) -> Response:
         if start < 1 or end < start:
             raise ProtocolError(f"invalid data range {start}-{end}")
         length = end - start + 1
-        if length > MAX_DATA_SIZE or length > len(payload):
+        if length > len(payload):
             raise ProtocolError(f"data range {start}-{end} exceeds the {len(payload)}-byte payload")
         return FileDataResponse(file_id, ByteRange(start, end), bytes(payload[:length]))
     if kind == SIZE:
