@@ -159,6 +159,34 @@ class LossTest(unittest.TestCase):
         self.assertAlmostEqual(h.metrics("B").srtt, 0.5)
         self.assertAlmostEqual(h.metrics("B").rto, 1.5)
 
+    @staticmethod
+    def _overtake():
+        """Request 1441-2880 (sent at 0) is overtaken by 2881-4320 (sent at 0.06)."""
+        h = small(paths=("A",))
+        h.plan(0.0)
+        h.deliver("A", 1, 720, 0.05)
+        h.deliver("A", 721, 1440, 0.06)
+        assert h.plan(0.06) == [("A", 2881, 4320)]
+        h.deliver("A", 2881, 3600, 0.07)
+        return h
+
+    def test_request_overtaken_by_a_newer_one_is_retried_after_grace(self):
+        h = self._overtake()
+        self.assertAlmostEqual(h.scheduler.next_deadline(), 0.09)
+        self.assertEqual(h.plan(h.scheduler.next_deadline()), [("A", 1441, 2880)])
+
+    def test_overtaken_request_that_still_delivers_turns_order_detection_off(self):
+        h = self._overtake()
+        h.deliver("A", 1441, 2160, 0.08)  # the server interleaved the two requests
+        self.assertGreater(h.scheduler.next_deadline(), 0.2)  # RTO, not the 0.02 s grace
+        self.assertTrue(all(start > 2880 for _, start, _ in h.plan(0.1)))
+        h.deliver("A", 3601, 4320, 0.11)
+        h.plan(0.11)
+        h.deliver("A", 4321, 5040, 0.12)  # overtakes 1441-2880 again
+        self.assertGreater(h.scheduler.next_deadline(), 0.2)
+        self.assertTrue(all(start > 2880 for _, start, _ in h.plan(0.15)))
+        self.assertEqual(h.metrics("A").timeouts, 0)
+
     def test_unmatched_chunk_counts_as_late(self):
         h = small()
         h.plan(0.0)
