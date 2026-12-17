@@ -95,6 +95,37 @@ test3 (26 MB) at offset 0 took 36.85 s over A+B, against 54.04 s for A only and 
 - Not run on Windows or Linux Docker hosts, where port forwarding differs.
 - The 1000-byte chunk size also applies to anyone who runs the server without `conf/`.
 
+## M3 repeated runs and large files (`feature/repeat-runs`)
+
+**M3 exit criteria are met.** Repeatable runs compare one path and two paths, and they record completion time, goodput, and retries. Measured at `5b5de21f08457f735d646668920d6bcaa6eceab7` with `benchmarks/course_docker/compare.sh`: macOS, Docker Desktop, the course container, and the unchanged `tc_policy.sh` on `eth0`. All 59 downloads matched MD5. `python3 -m unittest` passed 73 tests.
+
+test3.6M, 3 runs per case. Times are in seconds, shown as mean (min-max).
+
+| Offset | A only | B only | A+B | A+B vs best single | A+B goodput (kB/s) | Retried % | Duplicate % |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 29.86 (29.61-30.00) | 7.51 (7.50-7.52) | 6.29 (6.29-6.29) | 0.84x | 565 | 2.4 | 0.5 |
+| 30 | 4.26 (4.23-4.33) | 7.50 (7.50-7.50) | 3.00 (2.98-3.03) | 0.70x | 1184 | 9.6 | 4.8 |
+| 60 | 4.24 (4.22-4.27) | 29.75 (29.64-29.93) | 3.86 (3.82-3.94) | 0.91x | 920 | 1.4 | 0.2 |
+| 90 | 18.98 (18.70-19.20) | 1.77 (1.57-2.00) | 1.60 (1.56-1.63) | 0.90x | 2222 | 6.7 | 1.3 |
+| 120 | 1.57 (1.53-1.63) | 4.06 (4.02-4.12) | 1.46 (1.35-1.52) | 0.93x | 2443 | 7.8 | 3.7 |
+| 150 | 1.76 (1.57-2.00) | 4.35 (4.21-4.49) | 1.51 (1.45-1.59) | 0.86x | 2362 | 7.7 | 3.8 |
+
+At every offset, the slowest A+B run beat the fastest run of the better single path. The one exception is offset 120, where the slowest A+B run (1.52 s) was about level with the fastest A-only run (1.53 s).
+
+Large files used random data served through `FILES_DIR`.
+
+| File | Conditions | A only (s) | B only (s) | A+B (s) | A+B vs best single | Client peak memory |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 200 MB | tc, offset 0 | 148.50 | 150.09 | 112.11 (1.78 MB/s) | 0.75x | - |
+| 1 GB | no tc | 16.93 | - | 16.81 (59 MB/s) | 0.99x | 28.8 MB |
+
+Without shaping, the Python client is the bottleneck (about 59 MB/s), so two paths do not help there. Client memory stays flat as file size grows, because only in-flight requests and the coverage `RangeSet` are kept.
+
+**Open issues**
+
+- Not run with Docker on Windows or Linux hosts.
+- Kaan has not yet reviewed the protocol-side code merged into main.
+
 ## Handoff
 
 Run `git rev-parse HEAD` to identify the foundation checkout and record that hash with subsequent handoffs. Follow [PROJECT_PLAN.md](PROJECT_PLAN.md) for ownership and review [INTERFACES.md](INTERFACES.md) before M1. The smoke harness covers local WSL networking. Cross-host UDP remains untested.
