@@ -63,6 +63,38 @@ The simulator predicted all of these within about 10%. The exception is the zero
 - Run on WSL or the course machine, where the receive buffer and server CPU differ.
 - The simulator does not model server-side reordering.
 
+## Course Docker setup (`feature/course-docker`)
+
+**The client works against the course's own Docker setup.** In this setup the servers and `tc_policy.sh` run in a container, the client runs on the host, and traffic goes through Docker's UDP port forwarding with `eth0` shaped. Measured at `e84adc9c27916de7122fb55188f74efc817969de` on macOS with Docker Desktop. The image is amd64, emulated on Apple silicon.
+
+- **Bug found and fixed: chunk size.** The course image has no `conf/server.properties`, so the server uses its default `MAX_DATA_SIZE` of 1000 bytes.
+  - The client assumed 720 and dropped every full datagram. test2 crawled at 5.9 kB/s.
+  - The client now reads one byte per path and uses the reply's buffer length as that server's chunk size. Tests cover 1000-byte and mixed 720/1000 servers.
+- **Course Dockerfile no longer builds.** `openjdk:8-jre-alpine` is gone from Docker Hub. `benchmarks/course_docker/Dockerfile` swaps in `eclipse-temurin:8-jre-alpine` and pins the clone. The cloned repository's HEAD is the same commit as our submodule.
+- **Docker Desktop gotcha.** A datagram that reaches a published UDP port before the server binds it breaks forwarding on that port until the container is recreated. Idling for 100 s or restarting the server does not help. `compare.sh` waits for `netstat` inside the container before it sends anything.
+- **Tests run.**
+  - `python3 -m unittest` passed 73 tests on Python 3.9.6 and 3.13.
+  - `benchmarks/course_docker/compare.sh test3.6M` and `compare.sh test3 0` ran 21 downloads. All matched MD5.
+
+test3.6M, in seconds:
+
+| Offset | A only | B only | A+B | A+B vs best single |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 29.56 | 7.49 | 6.29 | 0.84x |
+| 30 | 4.24 | 7.50 | 3.04 | 0.72x |
+| 60 | 4.18 | 29.54 | 3.86 | 0.92x |
+| 90 | 18.92 | 1.99 | 1.75 | 0.88x |
+| 120 | 1.58 | 4.09 | 1.48 | 0.94x |
+| 150 | 1.62 | 4.26 | 1.54 | 0.95x |
+
+test3 (26 MB) at offset 0 took 36.85 s over A+B, against 54.04 s for A only and 68.75 s for B only (0.68x).
+
+**Open issues**
+
+- Each configuration ran once.
+- Not run on Windows or Linux Docker hosts, where port forwarding differs.
+- The 1000-byte chunk size also applies to anyone who runs the server without `conf/`.
+
 ## Handoff
 
 Run `git rev-parse HEAD` to identify the foundation checkout and record that hash with subsequent handoffs. Follow [PROJECT_PLAN.md](PROJECT_PLAN.md) for ownership and review [INTERFACES.md](INTERFACES.md) before M1. The smoke harness covers local WSL networking. Cross-host UDP remains untested.
