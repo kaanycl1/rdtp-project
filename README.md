@@ -75,6 +75,19 @@ python3 -m benchmarks.simulate
 - End-to-end runs on a simulated test bed (`rdtp/netsim.py`) that follows the course `tc` policies.
 - Downloads from two real Java servers, when the server is built and Java is installed. Set `RDTP_SKIP_JAVA=1` to skip them. `benchmarks/simulate.py` compares one path with two paths in that simulation. `tc` reads `Kbps` as kilobytes per second, so `rate 100Kbps` in a policy file is 100 kB/s.
 
+### Shaped runs
+
+`benchmarks/tc/compare.sh FILE [OFFSET...]` starts both servers on ports 5000 and 5001. It applies the course policies with the unchanged `tc_policy.sh`, then downloads FILE three times: over A only, over B only, and over both paths. It prints a markdown table and writes JSON results to `benchmarks/results/tc/`.
+
+Each OFFSET is the number of seconds into the 180 s policy cycle. The script reaches it with phase-shifted copies of `policy1` and `policy2`, so a run never waits. The default offsets are 0, 30, 60, 90, 120, and 150.
+
+- **On Linux or WSL**, run the script as root. It replaces the root qdisc on `lo` and `eth0`.
+- **On macOS**, which has no `tc`, run `benchmarks/tc/docker_compare.sh FILE [OFFSET...]` with Docker Desktop running. It runs the same script in a Linux container that has the `NET_ADMIN` capability.
+
+```bash
+benchmarks/tc/docker_compare.sh test3.6M
+```
+
 ## Team workflow
 
 Start from [PROJECT_PLAN.md](PROJECT_PLAN.md), [RDTP_STATUS.md](RDTP_STATUS.md), and [INTERFACES.md](INTERFACES.md). Follow [AGENTS.md](AGENTS.md) for reviews and handoffs.
