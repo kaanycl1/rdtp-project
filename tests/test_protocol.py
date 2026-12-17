@@ -36,9 +36,14 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(response, p.FileDataResponse(2, ByteRange(206_861, 206_960), b"x" * 100))
 
     def test_rejects_bad_data_ranges(self):
-        for start, end, size in ((0, 5, 720), (10, 9, 720), (1, 721, 721), (1, 100, 50)):
+        for start, end, size in ((0, 5, 720), (10, 9, 720), (1, 721, 720), (1, 100, 50)):
             with self.subTest(start=start, end=end), self.assertRaises(p.ProtocolError):
                 p.decode_response(header(3, 1, start, end) + bytes(size))
+
+    def test_accepts_the_default_1000_byte_chunks(self):
+        response = p.decode_response(header(3, 1, 1001, 2000) + b"y" * 1000)
+        self.assertEqual(response.span, ByteRange(1001, 2000))
+        self.assertEqual(len(response.payload), 1000)
 
     def test_size_response(self):
         response = p.decode_response(header(2, 4) + struct.pack("!I", 206_960))
