@@ -102,6 +102,15 @@ That image has no `conf/` directory, so the server sends 1000-byte chunks instea
 
 The script needs Docker and free UDP ports 5000 and 5001. Results go to `benchmarks/results/course_docker/`.
 
+Both comparison scripts accept two environment variables:
+
+- `REPEATS=N` runs each case N times. The table then shows the mean time and the range.
+- `FILES_DIR=DIR` (course Docker script only) serves DIR as `/app/files`, as `docker_start.sh` does with `./files`, which lets you test larger files.
+
+```bash
+REPEATS=3 benchmarks/course_docker/compare.sh test3.6M
+```
+
 Start the client only after both servers are listening inside the container. With Docker Desktop on macOS, a datagram that reaches a published UDP port before the server binds it breaks forwarding on that port. It stays broken until the container is recreated: idling and restarting the server do not help. The script waits for `netstat` inside the container before it sends anything.
 
 ## Team workflow
