@@ -67,6 +67,10 @@ class SchedulerConfig:
     order_margin: float = 0.005
     """A request sent this many seconds before another on the same path is assumed to
     be fully emitted by the server first, so the path delivers it first."""
+    reorder_hold: float = 10.0
+    """Seconds to stop order-based loss detection on a path after it delivered a
+    request out of order. The server answers each request in its own thread, and
+    the threads interleave whenever its socket buffer is full."""
     refresh_tolerance: float = 0.1
     """Relative RTO or rate change that triggers recomputing a path's deadlines."""
     endgame: bool = True
@@ -104,6 +108,9 @@ class _Request:
     last_rx: Optional[float] = None
     tail_rx: Optional[float] = None
     """When later data showed that the still-missing datagrams were lost."""
+    overtaken: bool = False
+    """``tail_rx`` was set because a newer request delivered first, not by this
+    request's own final datagram."""
     duplicated: bool = False
     """Another path holds an endgame duplicate of some of these bytes."""
     deadline: float = 0.0
@@ -138,6 +145,9 @@ class _PathState:
     sample_bytes: int = 0
     resumed: bool = False
     """The path was idle and has new work, so the next chunk ends an idle gap."""
+    unordered_until: float = float("-inf")
+    """Order-based loss detection is off on this path until this time."""
+    reorderings: int = 0
     last_rx: Optional[float] = None
     refreshed_rto: float = 0.0
     refreshed_rate: Optional[float] = None
@@ -278,6 +288,8 @@ class Scheduler:
             if added:
                 path.in_flight -= added
                 request.last_rx = now
+                if request.overtaken:
+                    self._distrust_order(path, now)
                 if first_progress:
                     if not request.is_retry:
                         self._sample_rtt(path, now - request.sent_at, now)
@@ -288,6 +300,7 @@ class Scheduler:
                 else:
                     if span.end == request.span.end:
                         request.tail_rx = now
+                        request.overtaken = False
                     self._set_deadline(request)
         if changed or force:
             self._refresh(path, force)
@@ -592,13 +605,32 @@ class Scheduler:
         that are still missing were lost. They become retryable after
         ``reorder_grace``, which also catches a lost final datagram.
         """
+        path = request.path
+        if now < path.unordered_until:
+            return
         cutoff = request.sent_at - self.config.order_margin
-        for older in request.path.requests:
+        for older in path.requests:
             if older.sent_at >= cutoff:
                 break
             if older.tail_rx is None:
                 older.tail_rx = now
+                older.overtaken = True
                 self._set_deadline(older)
+
+    def _distrust_order(self, path: _PathState, now: float) -> None:
+        """An overtaken request still delivered, so this path reorders requests.
+
+        Stop inferring loss from request order for ``reorder_hold`` seconds and
+        give back the normal deadline to every request judged lost that way.
+        Timeouts and a request's own final datagram still detect loss.
+        """
+        path.unordered_until = now + self.config.reorder_hold
+        path.reorderings += 1
+        for request in path.requests:
+            if request.overtaken:
+                request.overtaken = False
+                request.tail_rx = None
+                self._set_deadline(request)
 
     def _endgame(self, now: float, missing: RangeSet) -> List[RequestPlan]:
         plans: List[RequestPlan] = []
