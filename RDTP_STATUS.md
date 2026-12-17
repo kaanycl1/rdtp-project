@@ -30,6 +30,39 @@
 - Scheduler fix: rate samples now skip idle gaps. Before the fix, windows never grew past 8 chunks on real loopback, and the simulation could not show it.
 - Open issues: run under `tc` on Linux, using `upstream/FileListServer/tc/tc_policy.sh` or the M0 namespace harness. Confirm M2 retry scenarios and the M3 one-path versus two-path benchmark with `python3 -m rdtp ... --json`.
 
+## M2/M3 shaped runs (`feature/tc-harness`)
+
+**Two paths beat the best single path under the course tc policies.** This holds at every tested point in the cycle except one test3.6M run that fell within noise. Measured at `29fd8b71dec8c7cfa04cf91d8e81c5134db12150`.
+
+- **Setup.** `benchmarks/tc/docker_compare.sh` ran in Docker Desktop on macOS: Linux 6.12 linuxkit, JDK 17, and Python 3.14. The container ran the unchanged `tc_policy.sh` on `lo`. The kernel granted a 425,984-byte receive buffer, the Docker default.
+- **Bug found and fixed: zero-delay phases.** In phases with `delay 0ms`, netem does not orphan skbs. The server's socket then blocks on its send buffer, and its per-request threads interleave responses. The scheduler's overtaken rule read this reordering as loss and collapsed: B alone took 89 s instead of 7.6 s and pulled 27 MB of duplicates for a 3.5 MB file. The scheduler now stops order-based loss detection on a path for 10 s after an overtaken request still delivers. Two new unit tests cover this, and the reordering one fails without the fix.
+- **Tests run.**
+  - `python3 -m unittest` passed 71 tests on macOS (Python 3.9.6 and 3.13) and inside the Linux container.
+  - The harness ran test3.6M at offsets 0 to 150 s and test3 at offsets 0 and 90 s. All 24 downloads matched MD5.
+
+test3.6M (3.55 MB), in seconds:
+
+| Offset | A only | B only | A+B | A+B vs best single |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 29.31 | 7.62 | 6.39 | 0.84x |
+| 30 | 4.33 | 7.62 | 3.01 | 0.70x |
+| 60 | 4.34 | 29.56 | 3.90 | 0.90x |
+| 90 | 19.44 | 1.69 | 1.83 | 1.08x |
+| 120 | 2.33 | 4.31 | 1.73 | 0.74x |
+| 150 | 2.31 | 4.62 | 1.63 | 0.71x |
+
+At offset 90 the transfer is short, because B runs at 5 MB/s. The two earlier runs at that offset gave 0.90x and 0.92x. Repeated runs at offsets 120 and 150 put A only between 1.82 and 2.40 s, and A+B between 1.56 and 1.73 s.
+
+test3 (26 MB) took 36.38 s over A+B at offset 0, against 54.17 s for A only and 56.56 s for B only (0.67x). At offset 90 it took 6.85 s, against 35.27 s and 7.60 s (0.90x).
+
+The simulator predicted all of these within about 10%. The exception is the zero-delay collapse, because the simulator always delivers in order.
+
+**Open issues**
+
+- Repeat each run several times and report the spread.
+- Run on WSL or the course machine, where the receive buffer and server CPU differ.
+- The simulator does not model server-side reordering.
+
 ## Handoff
 
 Run `git rev-parse HEAD` to identify the foundation checkout and record that hash with subsequent handoffs. Follow [PROJECT_PLAN.md](PROJECT_PLAN.md) for ownership and review [INTERFACES.md](INTERFACES.md) before M1. The smoke harness covers local WSL networking. Cross-host UDP remains untested.
