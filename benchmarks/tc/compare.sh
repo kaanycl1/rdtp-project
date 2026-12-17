@@ -58,7 +58,7 @@ for offset in "$@"; do
         (cd "$work/tc-$offset" && exec ./tc_policy.sh > /dev/null 2>&1) &
         sleep 1
         out=$results/$file-$mode-$offset.json
-        python3 -m rdtp "${paths[@]}" "$file" -o "$work/out" \
+        python3 -m rdtp ${paths[@]+"${paths[@]}"} "$file" -o "$work/out" \
             --expect-file "$server_dir/files/$file" --json --stall-timeout 60 \
             > "$out" 2> "$work/client.log" \
             || { echo "$mode offset=$offset failed: $(tail -1 "$work/client.log")" >&2; rm -f "$out"; }

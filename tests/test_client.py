@@ -45,6 +45,19 @@ class ClientTest(unittest.TestCase):
         self.assertGreater(result.metrics["A"].unique_bytes, 0)
         self.assertGreater(result.metrics["B"].unique_bytes, 0)
 
+    def test_detects_each_server_chunk_size(self):
+        with FakeServer(FILES, chunk=1000) as a, FakeServer(FILES, chunk=720) as b:
+            metadata, result = self.fetch({"A": a, "B": b})
+        self.assertEqual(dict(metadata.chunk_size_by_path), {"A": 1000, "B": 720})
+        self.assertEqual(metadata.chunk_size, 720)
+        self.assertEqual(self.out.read_bytes(), CONTENT)
+        self.assertEqual(result.ignored_datagrams, 0)
+        with FakeServer(FILES, chunk=1000) as a:
+            metadata, result = self.fetch({"A": a})
+        self.assertEqual(metadata.chunk_size, 1000)
+        self.assertEqual(self.out.read_bytes(), CONTENT)
+        self.assertEqual(result.ignored_datagrams, 0)
+
     def test_recovers_from_ten_percent_loss(self):
         with FakeServer(FILES, loss=0.1, seed=2) as a, FakeServer(FILES, loss=0.1, seed=3) as b:
             _, result = self.fetch({"A": a, "B": b})
