@@ -28,6 +28,7 @@ class Progress:
     elapsed: float
     received: int
     size: int
+    metrics: Mapping[PathId, PathMetrics] = dataclasses.field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -90,7 +91,8 @@ def download(transport: UdpTransport, metadata: FileMetadata, destination: Union
                 handled += 1
                 received = transport.receive_nowait() if handled < BATCH_LIMIT else None
             if on_progress is not None and clock() >= next_report:
-                on_progress(Progress(clock() - start, size - missing.total, size))
+                on_progress(Progress(clock() - start, size - missing.total, size,
+                                     scheduler.metrics()))
                 next_report = clock() + progress_interval
         seconds = clock() - start
         md5 = reassembly.md5()

@@ -30,8 +30,8 @@ for offset in "$@"; do
     for run in $(seq "$repeats"); do
     for mode in A B AB; do
         case $mode in
-            A) paths=(--path A=127.0.0.1:5000) ;;
-            B) paths=(--path B=127.0.0.1:5001) ;;
+            A) paths=(A=127.0.0.1:5000) ;;
+            B) paths=(B=127.0.0.1:5001) ;;
             AB) paths=() ;;
         esac
         docker rm -f "$name" > /dev/null 2>&1
@@ -60,7 +60,7 @@ for offset in "$@"; do
         docker exec -d -w /app/tc "$name" /bin/bash ./tc_policy.sh
         sleep 1
         out=$results/$file-$mode-$offset-r$run.json
-        python3 -m rdtp ${paths[@]+"${paths[@]}"} "$file" -o "$work/out" \
+        python3 -m rdtp ${paths[@]+"${paths[@]}"} --file "$file" -o "$work/out" \
             --expect-file "$files_dir/$file" --json --stall-timeout 60 \
             > "$out" 2> "$work/client.log" \
             || { echo "$mode offset=$offset failed: $(tail -1 "$work/client.log")" >&2; rm -f "$out"; }

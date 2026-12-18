@@ -139,6 +139,9 @@ class _PathState:
     rttvar: float = 0.0
     min_rtt: Optional[float] = None
     min_rtt_at: float = 0.0
+    last_rtt: Optional[float] = None
+    rtt_sum: float = 0.0
+    rtt_samples: int = 0
     backoff: float = 1.0
     rate: Optional[float] = None
     sample_start: Optional[float] = None
@@ -158,6 +161,8 @@ class _PathState:
     timeouts: int = 0
     retried_bytes: int = 0
     late_chunks: int = 0
+    late_bytes: int = 0
+    expired_bytes: int = 0
 
 
 class Scheduler:
@@ -282,6 +287,7 @@ class Scheduler:
             self._note_cross_coverage(path, span)
         if request is None:
             path.late_chunks += 1
+            path.late_bytes += span.length
         else:
             first_progress = request.last_rx is None
             added = request.received.add(span)
@@ -329,11 +335,15 @@ class Scheduler:
                 timeouts=path.timeouts,
                 retried_bytes=path.retried_bytes,
                 late_chunks=path.late_chunks,
+                late_bytes=path.late_bytes,
+                expired_bytes=path.expired_bytes,
                 in_flight_bytes=path.in_flight,
                 window_bytes=self._window(path),
                 srtt=path.srtt,
                 min_rtt=path.min_rtt,
                 rto=path.rto,
+                last_rtt=path.last_rtt,
+                mean_rtt=path.rtt_sum / path.rtt_samples if path.rtt_samples else None,
                 throughput=path.rate,
             )
             for path in self._paths.values()
@@ -404,6 +414,9 @@ class Scheduler:
 
     def _sample_rtt(self, path: _PathState, rtt: float, now: float) -> None:
         rtt = max(rtt, 0.0)
+        path.last_rtt = rtt
+        path.rtt_sum += rtt
+        path.rtt_samples += 1
         if path.srtt is None:
             path.srtt = rtt
             path.rttvar = rtt / 2
@@ -582,6 +595,7 @@ class Scheduler:
             request = entry[2]
             path = request.path
             path.timeouts += 1
+            path.expired_bytes += request.unreceived
             if request.last_rx is None and (path.last_rx is None
                                             or path.last_rx < request.sent_at):
                 silent.append(path)
