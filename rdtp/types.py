@@ -1,4 +1,4 @@
-"""Shared value types from INTERFACES.md."""
+"""Shared value types."""
 from __future__ import annotations
 
 from dataclasses import dataclass

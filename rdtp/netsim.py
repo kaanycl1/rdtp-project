@@ -167,7 +167,7 @@ def simulate(links: Mapping[PathId, Link], file_size: int,
              time_limit: float = 10_000.0) -> SimResult:
     """Transfer one file over ``links`` with the real scheduler and simulated time.
 
-    The loop mirrors the CLI loop in INTERFACES.md, with a perfect reassembler.
+    The loop mirrors the transfer loop in rdtp/client.py, with a perfect reassembler.
     """
     scheduler = Scheduler(list(links), file_size, config)
     chunk_size = scheduler.config.chunk_size

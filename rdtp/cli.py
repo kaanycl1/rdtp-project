@@ -46,7 +46,7 @@ def parse_paths(values: List[str]) -> Dict[str, Endpoint]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python3 -m rdtp", formatter_class=argparse.RawDescriptionHelpFormatter,
-        description=__doc__.split("\n\n")[0] + "\n\n" + __doc__.split("\n\n")[1])
+        description=__doc__.replace("::", ":").replace("``", ""))
     parser.add_argument("endpoints", nargs="*", metavar="[NAME=]HOST:PORT",
                         help=f"one server endpoint per path (default: {' '.join(DEFAULT_PATHS)})")
     parser.add_argument("--file", metavar="NAME_OR_ID",
