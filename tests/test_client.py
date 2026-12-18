@@ -9,9 +9,10 @@ import unittest
 from pathlib import Path
 
 from rdtp import cli
-from rdtp.client import TransferError, download
+from rdtp.client import Progress, TransferError, download
 from rdtp.metadata import MetadataError, list_files, resolve_file
 from rdtp.transport import UdpTransport, parse_endpoint
+from rdtp.types import PathMetrics
 
 from .fake_server import FakeServer, unused_udp_port
 
@@ -63,6 +64,14 @@ class ClientTest(unittest.TestCase):
             _, result = self.fetch({"A": a, "B": b})
         self.assertEqual(self.out.read_bytes(), CONTENT)
         self.assertGreater(sum(m.retried_bytes for m in result.metrics.values()), 0)
+        for m in result.metrics.values():
+            self.assertGreater(m.loss_rate, 0.02)
+            self.assertLess(m.loss_rate, 0.3)
+
+    def test_no_loss_reported_without_loss(self):
+        with FakeServer(FILES) as a, FakeServer(FILES) as b:
+            _, result = self.fetch({"A": a, "B": b})
+        self.assertEqual([m.lost_bytes for m in result.metrics.values()], [0, 0])
 
     def test_silent_and_closed_paths_are_left_out(self):
         with FakeServer(FILES) as a, FakeServer(FILES, mode="silent") as b:
@@ -115,30 +124,92 @@ class CliTest(unittest.TestCase):
 
     def test_download_verify_and_list(self):
         with tempfile.TemporaryDirectory() as tmp, FakeServer(FILES) as a, FakeServer(FILES) as b:
-            paths = ["--path", f"A=127.0.0.1:{a.port}", "--path", f"B=127.0.0.1:{b.port}"]
+            paths = [f"A=127.0.0.1:{a.port}", f"B=127.0.0.1:{b.port}"]
             expected = Path(tmp) / "expected"
             expected.write_bytes(CONTENT)
             output = Path(tmp) / "big"
-            code, out, _ = self.run_cli(*paths, "big", "-o", str(output),
+            code, out, _ = self.run_cli(*paths, "--file", "big", "-o", str(output),
                                         "--expect-file", str(expected), "--json")
             self.assertEqual(code, cli.EXIT_OK)
             result = json.loads(out)
             self.assertTrue(result["md5_ok"])
             self.assertEqual(result["bytes"], len(CONTENT))
+            self.assertGreaterEqual(result["downloaded_bytes"], len(CONTENT))
             self.assertEqual(set(result["paths"]), {"A", "B"})
 
-            code, out, _ = self.run_cli(*paths, "big", "-o", str(output), "--md5", "0" * 32,
-                                        "--quiet")
+            code, out, _ = self.run_cli(*paths, "--file", "big", "-o", str(output),
+                                        "--md5", "0" * 32, "--quiet")
             self.assertEqual(code, cli.EXIT_MISMATCH)
-            self.assertIn("!= expected", out)
+            self.assertIn("MD5 verification: false", out)
 
             code, out, _ = self.run_cli(*paths, "--list")
             self.assertEqual(code, cli.EXIT_OK)
             self.assertIn("big", out)
 
-            code, _, err = self.run_cli(*paths, "missing", "-o", str(output))
+            code, _, err = self.run_cli(*paths, "--file", "missing", "-o", str(output))
             self.assertEqual(code, cli.EXIT_ERROR)
             self.assertIn("no file named", err)
+
+    def test_file_by_id_prints_the_summary(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeServer(FILES) as a, FakeServer(FILES) as b:
+            listing = self.run_cli(f"127.0.0.1:{a.port}", "--list")[1]
+            file_id = next(line.split()[0] for line in listing.splitlines()
+                           if line.split()[-1] == "big")
+            reference = Path(tmp) / "ref"
+            reference.mkdir()
+            (reference / "big").write_bytes(CONTENT)
+            code, out, _ = self.run_cli(f"127.0.0.1:{a.port}", f"127.0.0.1:{b.port}",
+                                        "--file", file_id, "--output-dir", str(Path(tmp) / "out"),
+                                        "--verify-dir", str(reference), "--quiet")
+            self.assertEqual(code, cli.EXIT_OK)
+            self.assertRegex(out, rf"File {file_id} has been downloaded in \d+ ms\. "
+                                  rf"The md5 hash is {hashlib.md5(CONTENT).hexdigest()}\.")
+            self.assertIn("MD5 verification: true", out)
+            self.assertRegex(out, r"File size / downloaded: [01]\.\d{3}")
+            self.assertRegex(out, r"Part requests: \d+")
+            self.assertEqual((Path(tmp) / "out" / "big").read_bytes(), CONTENT)
+
+    def test_interactive_menu(self):
+        with tempfile.TemporaryDirectory() as tmp, FakeServer(FILES) as a, FakeServer(FILES) as b:
+            listing = self.run_cli(f"127.0.0.1:{a.port}", "--list")[1]
+            file_id = next(line.split()[0] for line in listing.splitlines()
+                           if line.split()[-1] == "big")
+            answers = iter(["7x", file_id, "q"])
+            prompts = []
+
+            def answer(prompt):
+                prompts.append(prompt)
+                return next(answers)
+
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+                code = cli.main([f"127.0.0.1:{a.port}", f"127.0.0.1:{b.port}",
+                                 "--output-dir", tmp, "--quiet"], input_fn=answer)
+            out = stdout.getvalue()
+            self.assertEqual(code, cli.EXIT_OK)
+            self.assertEqual(prompts, ["Enter a number: "] * 3)
+            self.assertEqual(out.count("File List:"), 3)
+            self.assertIn(f"{file_id}\tbig", out)
+            self.assertIn("There is no file '7x'", out)
+            self.assertIn(f"File {file_id} has been selected. Getting the size information...",
+                          out)
+            self.assertIn(f"File {file_id} is {len(CONTENT)} bytes. Starting to download...", out)
+            self.assertIn("MD5 verification: not checked", out)
+            self.assertEqual((Path(tmp) / "big").read_bytes(), CONTENT)
+
+    def test_live_statistics(self):
+        out = io.StringIO()
+        show = cli.LiveStats(out, {"A": "h:1"})
+        metrics = PathMetrics(unique_bytes=500, received_bytes=600, requested_bytes=1000,
+                              requests=3, timeouts=1, retried_bytes=0, late_chunks=0,
+                              in_flight_bytes=200, window_bytes=0, srtt=0.05, min_rtt=0.04,
+                              rto=0.2, throughput=None, last_rtt=0.06, mean_rtt=0.05,
+                              late_bytes=100, expired_bytes=300)
+        show(Progress(1.0, 500, 1000, {"A": metrics}))
+        text = out.getvalue()
+        self.assertIn(" 50.0%  500/1,000 bytes", text)
+        self.assertIn("A h:1: speed - (average 0.6 kB/s), loss 20.0%, RTT 60 ms (average 50 ms)",
+                      text)
 
     def test_path_arguments(self):
         self.assertEqual(cli.parse_paths(["127.0.0.1:5000", "x=[::1]:5001"]),

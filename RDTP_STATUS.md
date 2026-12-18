@@ -123,8 +123,34 @@ Without shaping, the Python client is the bottleneck (about 59 MB/s), so two pat
 
 **Open issues**
 
-- Not run with Docker on Windows or Linux hosts.
+- Not run with Docker on Windows or Linux hosts. The project description says not to use Windows, so the demo runs on macOS with Docker Desktop.
 - Kaan has not yet reviewed the protocol-side code merged into main.
+
+## Demo client (`feature/interactive-client`)
+
+The client now behaves as the project description specifies:
+
+- It takes the server endpoints as positional arguments: `python3 -m rdtp 127.0.0.1:5000 127.0.0.1:5001`.
+- It prints the file list, asks `Enter a number:`, reports the selection and size in the description's wording, and downloads. Then it shows the list again.
+- It shows live statistics during the download: progress, elapsed time, and for each connection the current and average speed, loss rate, and current and average RTT.
+- It prints a summary at the end:
+  - `File N has been downloaded in X ms. The md5 hash is ...`
+  - The MD5 check result as true or false, against `--verify-dir`.
+  - File size, total downloaded bytes, and their ratio.
+  - Part requests and timeouts.
+  - A per-connection table.
+
+`--file NAME_OR_ID` keeps the one-shot mode for scripts, and the comparison scripts use it. `benchmarks/course_docker/serve.sh` starts the course test bed with the `tc` log visible, for the demo.
+
+Checked on macOS against the course container with the unchanged policies:
+
+- The interactive client downloaded test1, test2 and test3.6M in a row. All three MD5 checks were true.
+- test3.6M took 6380 ms, and the size-to-downloaded ratio was 0.995.
+- Path A reported 8.6% loss while policy1 applied 10% loss. Path B, with no loss in its policy, reported 0.0%.
+
+`python3 -m unittest` passed 77 tests on Python 3.13 and 3.9.6.
+
+**Still to do for submission:** the zip `lastname1_lastname2_project2.zip`, and the demo with the TAs.
 
 ## Handoff
 

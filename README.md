@@ -1,10 +1,34 @@
 # RDTP project
 
-Two-person networking class project for reliable file transfer over two UDP connections. This repository contains the verified M0 server setup and collaboration contracts.
+Two-person networking class project for reliable file transfer over two UDP connections. The client, in the `rdtp` package, downloads one file from the course FileListServer over two UDP paths at once and checks its MD5.
+
+## Demo quick start
+
+Requirements:
+
+- Linux, or macOS with Docker Desktop.
+- Python 3.9 or newer. The client uses only the standard library, so there is nothing to install or compile.
+- Docker, for the course server and its `tc` shaping.
+
+Clone with `git clone --recurse-submodules <repository-url>`. Then, from the checkout root, start the course test bed in one terminal:
+
+```bash
+benchmarks/course_docker/serve.sh
+```
+
+It builds the course server image, starts FileListServer on UDP 5000 and 5001 with the course `tc` policies, and prints the `tc` log (`setting rate on eth0 4 500Kbps`, ...). Wait for the `ready` line. Ctrl-C stops and removes the container.
+
+In a second terminal, start the client with both server endpoints:
+
+```bash
+python3 -m rdtp 127.0.0.1:5000 127.0.0.1:5001 --verify-dir upstream/FileListServer/files
+```
+
+The client prints the file list and asks for a number. While a file downloads, it shows the progress, elapsed time, and for each connection the current and average speed, loss rate, and current and average RTT. When the download finishes, it prints the time in milliseconds, the MD5, and the result of the MD5 check against the copy in `--verify-dir`. It also prints the file size, total downloaded bytes and their ratio, the number of part requests, and a per-connection table. Then it shows the file list again. Enter `q`, or press Ctrl-D or Ctrl-C at the prompt, to quit. Ctrl-C during a download cancels that download only. Files go to `downloads/`.
 
 ## Setup and build
 
-Use WSL 2 Ubuntu or Linux with JDK 11, Python 3, Git, Maven, iproute2, and support for user/network namespaces and `netem`. Docker is optional. Clone the team repository with `git clone --recurse-submodules <repository-url>`. From the checkout root:
+To build and run the server without Docker, use Linux with JDK 11 or newer, Python 3, Git, Maven, iproute2, and support for user/network namespaces and `netem`. The project description rules out Windows; WSL 2 Ubuntu counts as Linux. From the checkout root:
 
 ```bash
 git submodule update --init --recursive
@@ -52,14 +76,18 @@ The server binds `0.0.0.0` and reads `conf/` and `files/` relative to its workin
 
 ## Python client
 
-The `rdtp` package holds the client. It needs only the Python 3.9+ standard library. With both servers running, from the checkout root:
+The `rdtp` package holds the client. It needs only the Python 3.9+ standard library. Give one `HOST:PORT` per path; `NAME=HOST:PORT` names a path. Without endpoints the client uses `127.0.0.1:5000` and `127.0.0.1:5001`. From the checkout root, with both servers running:
 
 ```bash
+python3 -m rdtp 127.0.0.1:5000 127.0.0.1:5001
 python3 -m rdtp --list
-python3 -m rdtp test2 --expect-file upstream/FileListServer/files/test2
+python3 -m rdtp --file test2 --expect-file upstream/FileListServer/files/test2
+python3 -m rdtp A=127.0.0.1:5000 --file 1 --json
 ```
 
-The client uses `127.0.0.1:5000` and `127.0.0.1:5001` by default. Pass `--path NAME=HOST:PORT` once per path to change them. The file goes to `downloads/FILENAME` unless `-o` names another path. `--json` prints one machine-readable result. The exit code is 0 on success, 1 on an MD5 mismatch, and 2 on an error.
+Without `--file` or `--list` the client is the interactive menu that the demo quick start describes. `--file NAME_OR_ID` downloads one file and exits, for scripts. The file goes to `downloads/NAME` (`--output-dir` changes the folder, and `-o` the file for `--file`). `--verify-dir DIR` checks each download against `DIR/NAME`; with `--file`, `--md5` and `--expect-file` give the expected MD5 instead. `--json` prints one machine-readable result. `--quiet` turns off the live statistics. The exit code of `--file` is 0 on success, 1 on an MD5 mismatch, and 2 on an error.
+
+The reported loss rate counts bytes whose request timed out and that never arrived late, divided by the bytes requested on that path. The total downloaded bytes are all file payload bytes received, duplicates included, so the file size divided by them is 1.0 when nothing was received twice.
 
 Run the tests and the simulated benchmark:
 
@@ -89,6 +117,8 @@ benchmarks/tc/docker_compare.sh test3.6M
 ```
 
 ### Course Docker setup
+
+`benchmarks/course_docker/serve.sh` starts the test bed for a demo, as the demo quick start shows. `FILES_DIR=DIR` serves DIR instead of the fixtures, for example larger test files.
 
 `upstream/FileListServer/docker_start.sh` no longer builds, because Docker Hub removed `openjdk:8-jre-alpine`. `benchmarks/course_docker/Dockerfile` is the same image with two changes: `eclipse-temurin:8-jre-alpine` as the runtime base, and the clone pinned to the submodule commit.
 
