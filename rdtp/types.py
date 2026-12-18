@@ -77,7 +77,25 @@ class PathMetrics:
     rto: float
     throughput: Optional[float]
     """Estimated delivery rate in bytes per second."""
+    last_rtt: Optional[float] = None
+    """Most recent RTT sample."""
+    mean_rtt: Optional[float] = None
+    """Mean of all RTT samples."""
+    late_bytes: int = 0
+    """Payload bytes of late chunks."""
+    expired_bytes: int = 0
+    """Bytes still missing when their request timed out."""
 
     @property
     def duplicate_bytes(self) -> int:
         return self.received_bytes - self.unique_bytes
+
+    @property
+    def lost_bytes(self) -> int:
+        """Bytes that timed out and never arrived late, as far as this path can tell."""
+        return max(0, self.expired_bytes - self.late_bytes)
+
+    @property
+    def loss_rate(self) -> float:
+        """Share of requested bytes that were lost."""
+        return self.lost_bytes / self.requested_bytes if self.requested_bytes else 0.0
